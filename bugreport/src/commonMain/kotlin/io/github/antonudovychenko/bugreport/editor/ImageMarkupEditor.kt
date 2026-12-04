@@ -68,6 +68,7 @@ import androidx.compose.ui.window.Dialog
 import io.github.antonudovychenko.bugreport.BugReportConfig
 import io.github.antonudovychenko.bugreport.internal.LocalBugReportStrings
 import io.github.antonudovychenko.bugreport.internal.bugReportStrings
+import io.github.antonudovychenko.bugreport.internal.FullScreenDialogSystemBars
 import io.github.antonudovychenko.bugreport.internal.fullScreenDialogProperties
 import kotlin.math.roundToInt
 
@@ -104,6 +105,7 @@ public fun ImageMarkupEditor(
         properties = fullScreenDialogProperties(),
     ) {
         CompositionLocalProvider(LocalBugReportStrings provides strings) {
+            FullScreenDialogSystemBars(lightBackground = false)
             Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
                 ImageMarkupEditorContent(
                     image = image,

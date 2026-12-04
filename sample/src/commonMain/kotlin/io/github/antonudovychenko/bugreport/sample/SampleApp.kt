@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Luggage
 import androidx.compose.material3.Badge
@@ -62,7 +64,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.antonudovychenko.bugreport.BugReport
+import io.github.antonudovychenko.bugreport.BugReportConfig
 import io.github.antonudovychenko.bugreport.BugReportController
+import io.github.antonudovychenko.bugreport.BugReportDisplayMode
 import io.github.antonudovychenko.bugreport.BugReportHost
 import io.github.antonudovychenko.bugreport.rememberBugReportController
 import io.github.antonudovychenko.bugreport.logs.DiagnosticLogBuffer
@@ -73,13 +77,17 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 
 /**
  * A small travel app with a bug in it: "Book" always fails. Report it with the bug icon (or, on iOS
- * and Android 14+, by taking a screenshot), then see what your sender would receive in Inbox.
+ * and Android 14+, by taking a screenshot), then see what your sender would receive in Inbox. The
+ * top bar switches the form between a popup and full screen; [displayMode] is where it starts.
  */
 @Composable
 public fun SampleApp(
     darkTheme: Boolean = isSystemInDarkTheme(),
     controller: BugReportController = rememberBugReportController(),
+    displayMode: BugReportDisplayMode = BugReportDisplayMode.Dialog,
 ) {
+    var mode by remember { mutableStateOf(displayMode) }
+    val config = remember(mode) { BugReportConfig(displayMode = mode) }
     val logs = remember { DiagnosticLogBuffer() }
     val inbox = remember { mutableStateListOf<BugReport>() }
     LaunchedEffect(Unit) { logs.append("INFO", "App", "Trip Planner started") }
@@ -92,10 +100,19 @@ public fun SampleApp(
                 inbox.add(0, report)
             },
             controller = controller,
+            config = config,
             logs = { logs.export() },
             metadata = { mapOf("app" to "Trip Planner sample", "version" to "1.0") },
         ) {
-            SampleScaffold(controller = controller, logs = logs, inbox = inbox)
+            SampleScaffold(
+                controller = controller,
+                logs = logs,
+                inbox = inbox,
+                displayMode = mode,
+                onToggleDisplayMode = {
+                    mode = if (mode == BugReportDisplayMode.Dialog) BugReportDisplayMode.FullScreen else BugReportDisplayMode.Dialog
+                },
+            )
         }
     }
 }
@@ -104,13 +121,26 @@ private enum class Tab { Trips, Inbox }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SampleScaffold(controller: BugReportController, logs: DiagnosticLogBuffer, inbox: List<BugReport>) {
+private fun SampleScaffold(
+    controller: BugReportController,
+    logs: DiagnosticLogBuffer,
+    inbox: List<BugReport>,
+    displayMode: BugReportDisplayMode,
+    onToggleDisplayMode: () -> Unit,
+) {
     var tab by remember { mutableStateOf(Tab.Trips) }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (tab == Tab.Trips) "Trip Planner" else "Received reports") },
                 actions = {
+                    IconButton(onClick = onToggleDisplayMode) {
+                        if (displayMode == BugReportDisplayMode.FullScreen) {
+                            Icon(Icons.Default.FullscreenExit, contentDescription = "Open reports as a popup")
+                        } else {
+                            Icon(Icons.Default.Fullscreen, contentDescription = "Open reports full screen")
+                        }
+                    }
                     IconButton(onClick = controller::open) {
                         Icon(Icons.Default.BugReport, contentDescription = "Report a bug")
                     }

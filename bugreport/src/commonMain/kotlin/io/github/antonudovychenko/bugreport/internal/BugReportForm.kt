@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -105,6 +106,7 @@ internal fun BugReportForm(
         },
     ) {
         if (fullScreen) {
+            FullScreenDialogSystemBars(lightBackground = MaterialTheme.colorScheme.surface.luminance() > 0.5f)
             Surface(
                 modifier = Modifier.fillMaxSize().testTag(BugReportTags.Form).then(submitOnShortcut),
                 color = MaterialTheme.colorScheme.surface,

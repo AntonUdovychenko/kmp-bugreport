@@ -139,7 +139,16 @@ BugReportConfig(
 ```
 
 `displayMode` picks how the form opens: `Dialog` (the default) is a centred popup over the dimmed
-app; `FullScreen` covers the whole window, under the system bars, like the image editor.
+app, as in [See it](#see-it); `FullScreen` covers the whole window, under the system bars, like the
+image editor. The sample app switches between them with the icon next to the bug.
+
+| Android, full screen | iOS, full screen |
+|:---:|:---:|
+| <img src="docs/media/android-fullscreen.png" width="200" alt="Android: the report form covering the whole screen, drawn under the status and navigation bars"> | <img src="docs/media/ios-fullscreen.png" width="200" alt="iOS: the report form covering the whole screen, with its header below the Dynamic Island"> |
+
+<p align="center">
+  <img src="docs/media/desktop-fullscreen.png" width="70%" alt="Desktop: the report form filling the window, its content centred at the popup's width">
+</p>
 
 ### The editor on its own
 
