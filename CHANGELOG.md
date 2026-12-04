@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `BugReportConfig.displayMode`: open the form as a popup (`BugReportDisplayMode.Dialog`, the
+  default and the previous behaviour) or full screen (`BugReportDisplayMode.FullScreen`).
+
 ## 0.1.0 — 2026-10-21
 
 First release, extracted from the CarGuy app's in-app feedback tool.

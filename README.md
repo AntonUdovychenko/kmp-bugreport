@@ -134,8 +134,12 @@ BugReportConfig(
     penWidth = 4.dp,
     showSuccessDialog = true,
     attachLogsByDefault = true,
+    displayMode = BugReportDisplayMode.Dialog, // or FullScreen
 )
 ```
+
+`displayMode` picks how the form opens: `Dialog` (the default) is a centred popup over the dimmed
+app; `FullScreen` covers the whole window, under the system bars, like the image editor.
 
 ### The editor on its own
 

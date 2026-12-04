@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.IntSize
 import io.github.antonudovychenko.bugreport.internal.BugReportTags
 import io.github.antonudovychenko.bugreport.internal.decodeImage
 import kotlin.test.Test
@@ -67,5 +69,37 @@ class BugReportHostTest {
         assertTrue(corner.red > 0.85f && corner.green < 0.15f && corner.blue > 0.85f, "expected magenta, was $corner")
         assertFalse(controller.isOpen)
         onNodeWithText("Report sent").assertIsDisplayed()
+    }
+
+    @Test
+    fun theFormIsAPopupByDefaultAndCoversTheWindowInFullScreenMode() {
+        fun formSize(displayMode: BugReportDisplayMode): Pair<IntSize, IntSize> {
+            var sizes: Pair<IntSize, IntSize>? = null
+            runComposeUiTest {
+                val controller = BugReportController()
+                setContent {
+                    MaterialTheme {
+                        BugReportHost(
+                            sender = {},
+                            controller = controller,
+                            config = BugReportConfig(captureScreenshotOnOpen = false, displayMode = displayMode),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("app"))
+                        }
+                    }
+                }
+                controller.open()
+                waitForIdle()
+                sizes = onNodeWithTag(BugReportTags.Form).fetchSemanticsNode().size to
+                    onNodeWithTag("app").fetchSemanticsNode().size
+            }
+            return assertNotNull(sizes)
+        }
+
+        val (popup, window) = formSize(BugReportDisplayMode.Dialog)
+        assertTrue(popup.width < window.width && popup.height < window.height, "popup $popup in window $window")
+
+        val (fullScreen, fullWindow) = formSize(BugReportDisplayMode.FullScreen)
+        assertEquals(fullWindow, fullScreen)
     }
 }
