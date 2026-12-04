@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-04
 
 - `BugReportConfig.displayMode`: open the form as a popup (`BugReportDisplayMode.Dialog`, the
   default and the previous behaviour) or full screen (`BugReportDisplayMode.FullScreen`).
