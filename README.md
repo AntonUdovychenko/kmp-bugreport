@@ -52,9 +52,9 @@ The same UI on desktop, following the app's light or dark theme:
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            implementation("io.github.antonudovychenko:bugreport:0.1.0")
+            implementation("io.github.antonudovychenko:bugreport:0.2.0")
             // Optional: ready-made multipart sender for a Ktor HttpClient.
-            implementation("io.github.antonudovychenko:bugreport-ktor:0.1.0")
+            implementation("io.github.antonudovychenko:bugreport-ktor:0.2.0")
         }
     }
 }
