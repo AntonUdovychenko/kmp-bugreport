@@ -9,6 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -54,6 +61,8 @@ import io.github.antonudovychenko.bugreport.BugReportError
 
 private val FormMaxWidth = 560.dp
 private val ThumbnailSize = 80.dp
+private const val DialogDescriptionMinLines = 5
+private const val FullScreenDescriptionMinLines = 10
 
 /** Test tags for the form, for apps that drive it from UI tests. */
 internal object BugReportTags {
@@ -63,94 +72,153 @@ internal object BugReportTags {
     const val Thumbnail = "bugreport-thumbnail"
 }
 
-/** The centred, rounded report dialog: header, Markdown description, images, log opt-in. */
+/**
+ * The report form: header, Markdown description, images, log opt-in. Either a centred, rounded
+ * dialog, or — when [fullScreen] — a screen covering the whole window that pads itself for the
+ * system bars, as the image editor does.
+ */
 @Composable
 internal fun BugReportForm(
     controller: BugReportController,
     maxImages: Int,
     allowImagePicking: Boolean,
+    fullScreen: Boolean,
     onSubmit: () -> Unit,
     onAddImage: () -> Unit,
     onEditImage: (Int) -> Unit,
 ) {
+    val submitOnShortcut = Modifier.onPreviewKeyEvent { event ->
+        if (isSubmitShortcut(event.key, event.type, event.isMetaPressed, event.isCtrlPressed) && controller.canSend) {
+            onSubmit()
+            true
+        } else {
+            false
+        }
+    }
     Dialog(
         onDismissRequest = controller::dismiss,
         // Closing discards the draft, so a stray tap beside the form must not close it; the close
         // button and Back/Escape still do.
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+        properties = if (fullScreen) {
+            fullScreenDialogProperties()
+        } else {
+            DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
+        },
     ) {
-        Surface(
-            modifier = Modifier
-                .widthIn(max = FormMaxWidth)
-                .fillMaxWidth()
-                .padding(16.dp)
-                .imePadding()
-                .testTag(BugReportTags.Form)
-                .onPreviewKeyEvent { event ->
-                    if (isSubmitShortcut(event.key, event.type, event.isMetaPressed, event.isCtrlPressed) && controller.canSend) {
-                        onSubmit()
-                        true
-                    } else {
-                        false
-                    }
-                },
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                Header(controller = controller, onSubmit = onSubmit)
-                Spacer(Modifier.height(12.dp))
-                MarkdownField(
-                    state = controller.description,
-                    placeholder = bugReportStrings().descriptionPlaceholder,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                controller.error?.let { error ->
-                    Text(
-                        text = error.message(),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp),
+        if (fullScreen) {
+            FullScreenDialogSystemBars(lightBackground = MaterialTheme.colorScheme.surface.luminance() > 0.5f)
+            Surface(
+                modifier = Modifier.fillMaxSize().testTag(BugReportTags.Form).then(submitOnShortcut),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+                        .imePadding(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    FormContent(
+                        controller = controller,
+                        maxImages = maxImages,
+                        allowImagePicking = allowImagePicking,
+                        descriptionMinLines = FullScreenDescriptionMinLines,
+                        onSubmit = onSubmit,
+                        onAddImage = onAddImage,
+                        onEditImage = onEditImage,
+                        modifier = Modifier.widthIn(max = FormMaxWidth).fillMaxWidth(),
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (controller.capturing) CapturingTile()
-                    controller.images.forEachIndexed { index, bitmap ->
-                        Thumbnail(
-                            bitmap = bitmap,
-                            onClick = { onEditImage(index) },
-                            onRemove = { controller.removeImage(index) },
-                            enabled = !controller.sending,
-                        )
-                    }
-                    if (allowImagePicking && controller.images.size < maxImages && !controller.sending) {
-                        AddImageTile(onClick = onAddImage)
-                    }
-                }
-                if (controller.logsSnapshot != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .padding(top = 8.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !controller.sending) { controller.includeLogs = !controller.includeLogs },
-                    ) {
-                        Checkbox(
-                            checked = controller.includeLogs,
-                            onCheckedChange = { controller.includeLogs = it },
-                            enabled = !controller.sending,
-                        )
-                        Text(
-                            text = bugReportStrings().attachLogs,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(end = 12.dp),
-                        )
-                    }
-                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = FormMaxWidth)
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .imePadding()
+                    .testTag(BugReportTags.Form)
+                    .then(submitOnShortcut),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                FormContent(
+                    controller = controller,
+                    maxImages = maxImages,
+                    allowImagePicking = allowImagePicking,
+                    descriptionMinLines = DialogDescriptionMinLines,
+                    onSubmit = onSubmit,
+                    onAddImage = onAddImage,
+                    onEditImage = onEditImage,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormContent(
+    controller: BugReportController,
+    maxImages: Int,
+    allowImagePicking: Boolean,
+    descriptionMinLines: Int,
+    onSubmit: () -> Unit,
+    onAddImage: () -> Unit,
+    onEditImage: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Header(controller = controller, onSubmit = onSubmit)
+        Spacer(Modifier.height(12.dp))
+        MarkdownField(
+            state = controller.description,
+            placeholder = bugReportStrings().descriptionPlaceholder,
+            minLines = descriptionMinLines,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        controller.error?.let { error ->
+            Text(
+                text = error.message(),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (controller.capturing) CapturingTile()
+            controller.images.forEachIndexed { index, bitmap ->
+                Thumbnail(
+                    bitmap = bitmap,
+                    onClick = { onEditImage(index) },
+                    onRemove = { controller.removeImage(index) },
+                    enabled = !controller.sending,
+                )
+            }
+            if (allowImagePicking && controller.images.size < maxImages && !controller.sending) {
+                AddImageTile(onClick = onAddImage)
+            }
+        }
+        if (controller.logsSnapshot != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !controller.sending) { controller.includeLogs = !controller.includeLogs },
+            ) {
+                Checkbox(
+                    checked = controller.includeLogs,
+                    onCheckedChange = { controller.includeLogs = it },
+                    enabled = !controller.sending,
+                )
+                Text(
+                    text = bugReportStrings().attachLogs,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(end = 12.dp),
+                )
             }
         }
     }

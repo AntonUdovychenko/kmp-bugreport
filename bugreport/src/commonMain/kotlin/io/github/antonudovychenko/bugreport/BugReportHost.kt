@@ -178,6 +178,7 @@ public fun BugReportHost(
                 controller = controller,
                 maxImages = config.maxImages,
                 allowImagePicking = config.allowImagePicking,
+                fullScreen = config.displayMode == BugReportDisplayMode.FullScreen,
                 onSubmit = ::submit,
                 onAddImage = { showPicker = true },
                 onEditImage = { index ->

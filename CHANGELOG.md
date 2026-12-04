@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `BugReportConfig.displayMode`: open the form as a popup (`BugReportDisplayMode.Dialog`, the
+  default and the previous behaviour) or full screen (`BugReportDisplayMode.FullScreen`).
+- Android: the image editor now draws under the status and navigation bars instead of leaving the
+  dialog's grey scrim there.
+- Sample app: a top-bar button switches the form between popup and full screen.
+
 ## 0.1.0 — 2026-10-21
 
 First release, extracted from the CarGuy app's in-app feedback tool.

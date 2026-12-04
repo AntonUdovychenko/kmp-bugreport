@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
  * @property penWidth on-screen width of the markup pen.
  * @property showSuccessDialog confirm a successful send with a dialog.
  * @property attachLogsByDefault initial state of the "Attach diagnostic logs" checkbox.
+ * @property displayMode whether the form opens as a popup over the app
+ *   ([BugReportDisplayMode.Dialog]) or covers the whole window ([BugReportDisplayMode.FullScreen]).
  */
 @Immutable
 public class BugReportConfig(
@@ -35,6 +37,7 @@ public class BugReportConfig(
     public val penWidth: Dp = 4.dp,
     public val showSuccessDialog: Boolean = true,
     public val attachLogsByDefault: Boolean = true,
+    public val displayMode: BugReportDisplayMode = BugReportDisplayMode.Dialog,
 ) {
     init {
         require(maxImages >= 0) { "maxImages must not be negative" }

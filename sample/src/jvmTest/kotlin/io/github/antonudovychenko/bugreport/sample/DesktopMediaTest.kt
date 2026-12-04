@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import io.github.antonudovychenko.bugreport.BugReportController
+import io.github.antonudovychenko.bugreport.BugReportDisplayMode
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import java.io.File
@@ -35,10 +36,18 @@ class DesktopMediaTest {
     @Test
     fun darkReportForm() = renderReportForm(darkTheme = true, file = "desktop-dark.png")
 
-    private fun renderReportForm(darkTheme: Boolean, file: String) =
+    @Test
+    fun fullScreenReportForm() =
+        renderReportForm(darkTheme = false, file = "desktop-fullscreen.png", displayMode = BugReportDisplayMode.FullScreen)
+
+    private fun renderReportForm(
+        darkTheme: Boolean,
+        file: String,
+        displayMode: BugReportDisplayMode = BugReportDisplayMode.Dialog,
+    ) =
         runSkikoComposeUiTest(size = Size(1920f, 1300f), density = Density(2f)) {
             val controller = BugReportController()
-            setContent { SampleApp(darkTheme = darkTheme, controller = controller) }
+            setContent { SampleApp(darkTheme = darkTheme, controller = controller, displayMode = displayMode) }
             onAllNodesWithText("Book")[0].performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Booking failed. Please try again later.").fetchSemanticsNodes().isNotEmpty() }
 

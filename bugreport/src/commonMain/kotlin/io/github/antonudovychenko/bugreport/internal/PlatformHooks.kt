@@ -29,7 +29,15 @@ internal expect fun PlatformImagePicker(
 
 /**
  * Properties for a dialog that covers the whole window, under the system bars, and pads its own
- * content for them. On iOS a dialog is otherwise laid out inside the safe area, so a full-screen
- * background stops short of the status bar and the home indicator and the scrim shows there.
+ * content for them. Otherwise a full-screen background stops short of the status bar and the home
+ * indicator (iOS) or the status and navigation bars (Android), and the dialog's scrim shows there.
  */
 internal expect fun fullScreenDialogProperties(): DialogProperties
+
+/**
+ * Call inside a [fullScreenDialogProperties] dialog: draws the system bar icons dark over a light
+ * background and light over a dark one. Android gives a dialog window its own bar appearance, which
+ * does not follow the app's; elsewhere the bars already follow the app, so it does nothing.
+ */
+@Composable
+internal expect fun FullScreenDialogSystemBars(lightBackground: Boolean)
