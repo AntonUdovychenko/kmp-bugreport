@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `BugReportUI`, a Swift package: the same form and image editor in SwiftUI, for iOS 16+ and
+  macOS 13+ (Apple silicon) apps that don't use Compose. Sample app in `sample-swiftui/`.
+- New artifact `bugreport-core`: the report model, log buffer and the logic behind the form and the
+  editor, now shared by both UIs. `bugreport` brings it in, and existing code keeps compiling: the
+  public types kept their packages.
+
 ## 0.2.0 — 2026-12-04
 
 - `BugReportConfig.displayMode`: open the form as a popup (`BugReportDisplayMode.Dialog`, the

@@ -32,7 +32,11 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import io.github.antonudovychenko.bugreport.editor.FitTransform
+import io.github.antonudovychenko.bugreport.core.FitTransform
+import io.github.antonudovychenko.bugreport.core.MarkupPoint
+import io.github.antonudovychenko.bugreport.core.MarkupRect
+import io.github.antonudovychenko.bugreport.editor.toOffset
+import io.github.antonudovychenko.bugreport.editor.toRect
 import io.github.antonudovychenko.bugreport.editor.ImageMarkupEditorCanvasTag
 import io.github.antonudovychenko.bugreport.editor.ImageMarkupEditorContent
 import org.jetbrains.skia.EncodedImageFormat
@@ -86,16 +90,16 @@ class ScreenshotsTest {
         waitForIdle()
         val size = onNodeWithTag(ImageMarkupEditorCanvasTag).fetchSemanticsNode().size
         val transform = FitTransform(
-            source = Rect(0f, 0f, image.width.toFloat(), image.height.toFloat()),
-            box = Rect(16f, 16f, size.width - 16f, size.height - 16f),
+            source = MarkupRect(0f, 0f, image.width.toFloat(), image.height.toFloat()),
+            box = MarkupRect(16f, 16f, size.width - 16f, size.height - 16f),
         )
         onNodeWithTag(ImageMarkupEditorCanvasTag).performTouchInput {
-            swipe(transform.toScreen(Offset(60f, 150f)), transform.toScreen(Offset(300f, 150f)), 300)
-            swipe(transform.toScreen(Offset(300f, 150f)), transform.toScreen(Offset(300f, 230f)), 300)
+            swipe(transform.toScreen(MarkupPoint(60f, 150f)).toOffset(), transform.toScreen(MarkupPoint(300f, 150f)).toOffset(), 300)
+            swipe(transform.toScreen(MarkupPoint(300f, 150f)).toOffset(), transform.toScreen(MarkupPoint(300f, 230f)).toOffset(), 300)
         }
         onNodeWithText("Crop").performClick()
         onNodeWithTag(ImageMarkupEditorCanvasTag).performTouchInput {
-            val corner = transform.destination.topLeft
+            val corner = transform.destination.toRect().topLeft
             swipe(corner + Offset(2f, 2f), corner + Offset(30f, 70f), 300)
         }
         waitForIdle()

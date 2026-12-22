@@ -33,9 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,7 +53,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -66,13 +63,17 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.antonudovychenko.bugreport.BugReportConfig
+import io.github.antonudovychenko.bugreport.core.FitTransform
+import io.github.antonudovychenko.bugreport.core.MarkupEditorState
+import io.github.antonudovychenko.bugreport.core.MarkupMode
+import io.github.antonudovychenko.bugreport.core.MarkupOp
+import io.github.antonudovychenko.bugreport.core.MarkupPoint
+import androidx.compose.ui.graphics.toArgb
 import io.github.antonudovychenko.bugreport.internal.LocalBugReportStrings
 import io.github.antonudovychenko.bugreport.internal.bugReportStrings
 import io.github.antonudovychenko.bugreport.internal.FullScreenDialogSystemBars
 import io.github.antonudovychenko.bugreport.internal.fullScreenDialogProperties
 import kotlin.math.roundToInt
-
-private enum class EditorMode { Draw, Crop }
 
 private val ImageInset = 16.dp
 private val CropTouchRadius = 24.dp
@@ -127,37 +128,20 @@ internal fun ImageMarkupEditorContent(
     penColor: Color,
     penWidth: Dp,
 ) {
-    val imageSize = remember(image) { Size(image.width.toFloat(), image.height.toFloat()) }
-    val ops = remember(image) { mutableStateListOf<MarkupOp>() }
-    val currentStroke = remember(image) { mutableStateListOf<Offset>() }
-    var mode by remember { mutableStateOf(EditorMode.Draw) }
+    // The rules — undo stack, crop framing, what a drag does — are shared with the SwiftUI editor.
+    val state = remember(image) { MarkupEditorState(image.width, image.height) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
-    val visible = ops.visibleRect(imageSize)
-    // The crop being dragged, in image pixels. Starts as everything currently visible.
-    var pendingCrop by remember(image) { mutableStateOf(visible) }
-    LaunchedEffect(visible) { pendingCrop = visible }
+    val visible = state.visibleRect
 
     val density = LocalDensity.current
     val insetPx = with(density) { ImageInset.toPx() }
     val transform = remember(visible, canvasSize, insetPx) {
-        canvasSize.takeIf { it.width > 0 && it.height > 0 }?.let {
-            FitTransform(
-                source = visible,
-                box = Rect(insetPx, insetPx, it.width - insetPx, it.height - insetPx),
-            )
-        }
+        state.layout(canvasSize.width.toFloat(), canvasSize.height.toFloat(), insetPx)
     }
-    // Gesture handlers outlive recomposition, so they read the latest values through these.
+    // Gesture handlers outlive recomposition, so they read the latest transform through this.
     val latestTransform by rememberUpdatedState(transform)
-    val latestPendingCrop by rememberUpdatedState(pendingCrop)
     val penWidthPx = with(density) { penWidth.toPx() }
-
-    fun applyPendingCrop() {
-        val snapped = pendingCrop.snappedTo(imageSize)
-        if (snapped != visible && snapped.width >= 1f && snapped.height >= 1f) {
-            ops.add(MarkupOp.Crop(snapped))
-        }
-    }
+    val penColorArgb = penColor.toArgb()
 
     // The black background runs under the system bars; the controls and the image stay clear of
     // them and of a notch (on iOS, the safe area).
@@ -178,23 +162,17 @@ internal fun ImageMarkupEditorContent(
                 EditorIconButton(
                     icon = Icons.AutoMirrored.Filled.Undo,
                     description = bugReportStrings().undo,
-                    enabled = ops.isNotEmpty(),
-                    onClick = { ops.removeAt(ops.lastIndex) },
+                    enabled = state.canUndo,
+                    onClick = state::undo,
                 )
                 EditorIconButton(
                     icon = Icons.Default.RestartAlt,
                     description = bugReportStrings().reset,
-                    enabled = ops.isNotEmpty() || pendingCrop != visible,
-                    onClick = {
-                        ops.clear()
-                        pendingCrop = Rect(Offset.Zero, imageSize)
-                    },
+                    enabled = state.canReset,
+                    onClick = state::reset,
                 )
             }
-            TextButton(onClick = {
-                if (mode == EditorMode.Crop) applyPendingCrop()
-                onDone(renderMarkup(image, ops.toList()))
-            }) {
+            TextButton(onClick = { onDone(renderMarkup(image, state.finish())) }) {
                 Text(bugReportStrings().done, color = Color.White)
             }
         }
@@ -205,7 +183,7 @@ internal fun ImageMarkupEditorContent(
                 .weight(1f)
                 .testTag(ImageMarkupEditorCanvasTag)
                 .onSizeChanged { canvasSize = it }
-                .pointerInput(mode) {
+                .pointerInput(state) {
                     // Hand-rolled rather than detectDragGestures: that reports a drag only once it
                     // passes the touch slop, so every stroke lost its first ~8 dp and the crop
                     // handle was hit-tested where the slop ended instead of where the finger went
@@ -213,42 +191,22 @@ internal fun ImageMarkupEditorContent(
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val t = latestTransform ?: return@awaitEachGesture
-                        when (mode) {
-                            EditorMode.Draw -> {
-                                down.consume()
-                                currentStroke.clear()
-                                currentStroke.add(t.toImage(down.position))
-                                val released = drag(down.id) { change ->
-                                    change.consume()
-                                    currentStroke.add(t.toImage(change.position))
-                                }
-                                if (released && currentStroke.isNotEmpty()) {
-                                    ops.add(MarkupOp.Stroke(currentStroke.toList(), penWidthPx / t.scale, penColor))
-                                }
-                                currentStroke.clear()
-                            }
-
-                            EditorMode.Crop -> {
-                                val handle = hitCropHandle(t.toScreen(latestPendingCrop), down.position, CropTouchRadius.toPx())
-                                    ?: return@awaitEachGesture
-                                down.consume()
-                                // Accumulated locally: several moves can arrive before the state
-                                // read through latestPendingCrop catches up.
-                                var rect = latestPendingCrop
-                                drag(down.id) { change ->
-                                    val delta = change.positionChange()
-                                    change.consume()
-                                    rect = dragCropRect(
-                                        rect = rect,
-                                        handle = handle,
-                                        delta = delta / t.scale,
-                                        bounds = t.source,
-                                        minSize = CropMinSize.toPx() / t.scale,
-                                    )
-                                    pendingCrop = rect
-                                }
-                            }
+                        val taken = state.startDrag(
+                            x = down.position.x,
+                            y = down.position.y,
+                            transform = t,
+                            penWidth = penWidthPx,
+                            penColorArgb = penColorArgb,
+                            touchRadius = CropTouchRadius.toPx(),
+                            minCropSize = CropMinSize.toPx(),
+                        )
+                        if (!taken) return@awaitEachGesture
+                        down.consume()
+                        val released = drag(down.id) { change ->
+                            change.consume()
+                            state.drag(change.position.x, change.position.y)
                         }
+                        if (released) state.endDrag() else state.cancelDrag()
                     }
                 },
         ) {
@@ -262,14 +220,15 @@ internal fun ImageMarkupEditorContent(
                 dstSize = IntSize(destination.width.roundToInt(), destination.height.roundToInt()),
             )
             clipRect(destination.left, destination.top, destination.right, destination.bottom) {
-                ops.forEach { op -> if (op is MarkupOp.Stroke) drawStroke(op.points, op.width, op.color, t) }
-                if (currentStroke.isNotEmpty()) drawStroke(currentStroke, penWidthPx / t.scale, penColor, t)
+                state.ops.forEach { op -> if (op is MarkupOp.Stroke) drawStroke(op.points, op.width, Color(op.colorArgb), t) }
+                val current = state.currentStroke
+                if (current.isNotEmpty()) drawStroke(current, penWidthPx / t.scale, penColor, t)
             }
-            if (mode == EditorMode.Crop) drawCropOverlay(t.toScreen(pendingCrop), destination)
+            if (state.mode == MarkupMode.Crop) drawCropOverlay(t.toScreen(state.pendingCrop).toRect(), destination.toRect())
         }
 
         Text(
-            text = if (mode == EditorMode.Draw) bugReportStrings().drawHint else bugReportStrings().cropHint,
+            text = if (state.mode == MarkupMode.Draw) bugReportStrings().drawHint else bugReportStrings().cropHint,
             style = MaterialTheme.typography.bodySmall,
             color = Color.White,
             textAlign = TextAlign.Center,
@@ -283,35 +242,28 @@ internal fun ImageMarkupEditorContent(
             ModeButton(
                 icon = Icons.Default.Draw,
                 label = bugReportStrings().draw,
-                selected = mode == EditorMode.Draw,
-                onClick = {
-                    // Leaving crop mode keeps the crop the user framed: what was dimmed is cut.
-                    if (mode == EditorMode.Crop) applyPendingCrop()
-                    mode = EditorMode.Draw
-                },
+                selected = state.mode == MarkupMode.Draw,
+                onClick = state::selectDraw,
             )
             ModeButton(
                 icon = Icons.Default.Crop,
                 label = bugReportStrings().crop,
-                selected = mode == EditorMode.Crop,
-                onClick = {
-                    pendingCrop = visible
-                    mode = EditorMode.Crop
-                },
+                selected = state.mode == MarkupMode.Crop,
+                onClick = state::selectCrop,
             )
         }
     }
 }
 
-private fun DrawScope.drawStroke(points: List<Offset>, imageWidth: Float, color: Color, t: FitTransform) {
+private fun DrawScope.drawStroke(points: List<MarkupPoint>, imageWidth: Float, color: Color, t: FitTransform) {
     if (points.isEmpty()) return
     val width = imageWidth * t.scale
     if (points.size == 1) {
-        drawCircle(color, radius = width / 2f, center = t.toScreen(points.first()))
+        drawCircle(color, radius = width / 2f, center = t.toScreen(points.first()).toOffset())
         return
     }
     drawPath(
-        path = strokePath(points, t::toScreen),
+        path = strokePath(points) { t.toScreen(it).toOffset() },
         color = color,
         style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round),
     )

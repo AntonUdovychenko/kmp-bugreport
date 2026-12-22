@@ -47,10 +47,10 @@ jobs:
           retention-days: 14
 
   ios:
-    name: iOS
+    name: iOS and macOS
     # Kotlin/Native Apple targets only build on macOS.
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
@@ -63,8 +63,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Compile iOS
-        run: ./gradlew compileKotlinIosArm64 compileKotlinIosSimulatorArm64
+      - name: Compile iOS and macOS
+        run: ./gradlew compileKotlinIosArm64 compileKotlinIosSimulatorArm64 :bugreport-core:compileKotlinMacosArm64
 
       # The framework sample-ios/ embeds, then the Xcode project itself. Its Run Script phase calls
       # Gradle again and finds the framework up to date.
@@ -73,3 +73,20 @@ jobs:
           ./gradlew :sample:linkDebugFrameworkIosSimulatorArm64
           xcodebuild -project sample-ios/iosApp.xcodeproj -scheme iosApp -configuration Debug \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+      # The logic as the Swift package runs it; the JVM job runs the same tests on the JVM.
+      - name: Test the core on macOS
+        run: ./gradlew :bugreport-core:macosArm64Test
+
+      # Package.swift uses the XCFramework from the checkout once it is built.
+      - name: Build and test the Swift package
+        run: |
+          ./gradlew :bugreport-core:assembleBugReportCoreReleaseXCFramework
+          swift test
+
+      - name: Build the SwiftUI sample for iOS and macOS
+        run: |
+          for destination in 'generic/platform=iOS Simulator' 'platform=macOS,arch=arm64'; do
+            xcodebuild -project sample-swiftui/SampleSwiftUI.xcodeproj -scheme SampleSwiftUI -configuration Debug \
+              -destination "$destination" CODE_SIGNING_ALLOWED=NO build
+          done

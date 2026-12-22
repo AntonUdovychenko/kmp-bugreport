@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.antonudovychenko.bugreport.BugReportController
-import io.github.antonudovychenko.bugreport.BugReportError
+import io.github.antonudovychenko.bugreport.core.BugReportError
 
 private val FormMaxWidth = 560.dp
 private val ThumbnailSize = 80.dp
@@ -197,7 +197,7 @@ private fun FormContent(
                     enabled = !controller.sending,
                 )
             }
-            if (allowImagePicking && controller.images.size < maxImages && !controller.sending) {
+            if (allowImagePicking && controller.draft.canAddImages(maxImages)) {
                 AddImageTile(onClick = onAddImage)
             }
         }

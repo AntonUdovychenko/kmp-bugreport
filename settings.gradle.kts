@@ -36,6 +36,7 @@ dependencyResolutionManagement {
     }
 }
 
+include(":bugreport-core")
 include(":bugreport")
 include(":bugreport-ktor")
 

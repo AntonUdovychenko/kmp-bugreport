@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
+import io.github.antonudovychenko.bugreport.core.normalizeLinkUrl
 
 private val ToolbarButtonSize = 40.dp
 private val ToolbarIconSize = 20.dp
@@ -329,10 +330,4 @@ private fun LinkDialog(state: RichTextState, initialSelection: TextRange, onDism
             TextButton(onClick = onDismiss) { Text(bugReportStrings().cancel) }
         },
     )
-}
-
-/** Adds `https://` to a scheme-less URL so "example.com" becomes a working link. */
-internal fun normalizeLinkUrl(url: String): String {
-    val trimmed = url.trim()
-    return if ("://" in trimmed || trimmed.startsWith("mailto:")) trimmed else "https://$trimmed"
 }
