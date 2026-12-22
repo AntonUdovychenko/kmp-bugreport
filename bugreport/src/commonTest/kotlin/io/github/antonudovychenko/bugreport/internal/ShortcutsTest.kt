@@ -58,11 +58,4 @@ class ShortcutsTest {
         assertNull(formattingShortcut(Key.B, KeyEventType.KeyUp, true, false))
         assertNull(formattingShortcut(Key.Enter, KeyEventType.KeyDown, true, false))
     }
-
-    @Test
-    fun linksWithoutASchemeGetHttps() {
-        assertEquals("https://example.com", normalizeLinkUrl(" example.com "))
-        assertEquals("http://localhost:8080", normalizeLinkUrl("http://localhost:8080"))
-        assertEquals("mailto:me@example.com", normalizeLinkUrl("mailto:me@example.com"))
-    }
 }

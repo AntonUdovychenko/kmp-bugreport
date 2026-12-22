@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Drop-in in-app bug reporting for **Compose Multiplatform** — Android, iOS, desktop (JVM) and web
-(Wasm and JS).
+(Wasm and JS) — and for **SwiftUI** apps on iOS and macOS, with the same form over the same logic.
 
 <p align="center">
   <img src="docs/media/android-demo.gif" width="300"
@@ -44,6 +44,17 @@ The same UI on desktop, following the app's light or dark theme:
   <img src="docs/media/desktop-light.png" width="49%" alt="Report form over the sample app on desktop, light theme">
   <img src="docs/media/desktop-dark.png" width="49%" alt="Report form over the sample app on desktop, dark theme">
 </p>
+
+## Pick a UI
+
+| Your app | Add | UI |
+|---|---|---|
+| Compose Multiplatform: Android, iOS, desktop, web | the Gradle dependency `bugreport` ([Install](#install)) | Compose |
+| SwiftUI: iOS 16+, macOS 13+ on Apple silicon | the Swift package `BugReportUI` ([SwiftUI](#swiftui)) | SwiftUI |
+
+Both draw the same form and editor, and both run `bugreport-core`: the draft and sending rules, the
+log buffer and redaction, the markup and crop logic, and the translations are written once, in
+Kotlin.
 
 ## Install
 
@@ -155,6 +166,44 @@ image editor. The sample app switches between them with the icon next to the bug
 `ImageMarkupEditor(image, onDone, onCancel)` is public and depends on nothing else here — use it
 anywhere you want a user to annotate or crop an `ImageBitmap`.
 
+## SwiftUI
+
+Add this repository in Xcode (**File › Add Package Dependencies**) or in `Package.swift`, and use the
+`BugReportUI` product. It is available from the first release after 0.2.0. You don't need Gradle or
+Kotlin: the shared logic comes as a prebuilt XCFramework.
+
+```swift
+import BugReportUI
+
+struct RootView: View {
+    @StateObject private var bugReports = BugReportController()
+
+    var body: some View {
+        AppContent(onReportBug: bugReports.open)
+            .bugReportHost(
+                controller: bugReports,
+                config: BugReportConfig(maxImages: 4, displayMode: .dialog),
+                logs: { logBuffer.export() },
+                metadata: { ["buildVersion": "1.2.3"] }
+            ) { report in
+                try await api.fileIssue(report)
+            }
+    }
+}
+```
+
+Apply `bugReportHost` to the root view, so the form covers the whole window. `BugReportConfig`,
+`DiagnosticLogBuffer` and `ImageMarkupEditor` work as they do in Compose. Throw from the sender to
+keep the draft open, or throw `BugReportSendError("…")` to show your own message.
+
+What differs from the Compose UI:
+
+- The icons are SF Symbols, and the text is in the system font.
+- Colours come from `BugReportConfig.theme`, which defaults to Material's baseline light and dark
+  schemes, because there is no `MaterialTheme` to read.
+- There is no Swift counterpart of `bugreport-ktor`; send the report with your own networking code.
+- Intel Macs are not supported: Compose runtime, which the shared state uses, has no build for them.
+
 ## Sample app
 
 [`sample/`](sample) is a small travel app whose **Book** button always fails — report it, then open
@@ -168,7 +217,15 @@ redacted logs and the device.
 open sample-ios/iosApp.xcodeproj                   # iOS: pick a simulator in Xcode and Run
 ```
 
-The Xcode project builds the shared UI through Gradle (`:sample:embedAndSignAppleFrameworkForXcode`
+[`sample-swiftui/`](sample-swiftui) is the same app in SwiftUI, for iOS and macOS. Build the shared
+core first:
+
+```bash
+./gradlew :bugreport-core:assembleBugReportCoreReleaseXCFramework
+open sample-swiftui/SampleSwiftUI.xcodeproj
+```
+
+The `sample-ios` project builds the shared UI through Gradle (`:sample:embedAndSignAppleFrameworkForXcode`
 in a Run Script phase), so the first build takes a few minutes. To build it from the command line:
 
 ```bash
@@ -204,6 +261,15 @@ To use an unreleased checkout from your app, add `includeBuild("path/to/kmp-bugr
 ./gradlew compileKotlinIosSimulatorArm64 compileKotlinWasmJs compileKotlinJs compileAndroidMain
 ```
 
+The Swift package uses the XCFramework from the checkout once it is built:
+
+```bash
+./gradlew :bugreport-core:assembleBugReportCoreReleaseXCFramework
+swift test
+```
+
+Rebuild the XCFramework after changing `bugreport-core`.
+
 The shared tests compile for every target; the browser test runners are disabled so no headless
 browser is needed.
 
@@ -213,10 +279,15 @@ Publishing uses [com.vanniktech.maven.publish](https://vanniktech.github.io/grad
 from [.github/workflows/publish.yml](.github/workflows/publish.yml):
 
 1. Set `VERSION_NAME` in `gradle.properties` to the release version (no `-SNAPSHOT`).
-2. Push a matching tag, e.g. `v0.1.0`. The workflow tests, builds every target on macOS, signs and
+2. Run `./gradlew :bugreport-core:prepareSwiftPackageRelease` on a Mac and commit the changed
+   `Package.swift`. It zips the XCFramework to `bugreport-core/build/swiftPackage/` and writes the
+   version and checksum to the manifest. Keep that zip: a rebuilt one has another checksum.
+3. Push a matching tag, e.g. `v0.1.0`. The workflow tests, builds every target on macOS, signs and
    uploads to the Central Portal.
-3. Review the deployment at [central.sonatype.com](https://central.sonatype.com) and press
+4. Review the deployment at [central.sonatype.com](https://central.sonatype.com) and press
    **Publish**.
+5. Create a GitHub release for the tag and attach `BugReportCore.xcframework.zip` from step 2. The
+   Swift package does not resolve until it is there.
 
 The workflow needs the repository secrets `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD` (a
 Central Portal user token), `SIGNING_KEY` (an ASCII-armoured GPG private key) and

@@ -22,7 +22,9 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import io.github.antonudovychenko.bugreport.editor.FitTransform
+import io.github.antonudovychenko.bugreport.core.FitTransform
+import io.github.antonudovychenko.bugreport.core.MarkupRect
+import io.github.antonudovychenko.bugreport.editor.toRect
 import io.github.antonudovychenko.bugreport.editor.ImageMarkupEditorCanvasTag
 import io.github.antonudovychenko.bugreport.editor.ImageMarkupEditorContent
 import io.github.antonudovychenko.bugreport.internal.fullScreenDialogProperties
@@ -183,8 +185,8 @@ class ImageMarkupEditorTest {
         val size = onNodeWithTag(ImageMarkupEditorCanvasTag).fetchSemanticsNode().size
         val inset = 16f
         return FitTransform(
-            source = Rect(Offset.Zero, Size(image.width.toFloat(), image.height.toFloat())),
-            box = Rect(inset, inset, size.width - inset, size.height - inset),
-        ).destination
+            source = MarkupRect.ofSize(image.width.toFloat(), image.height.toFloat()),
+            box = MarkupRect(inset, inset, size.width - inset, size.height - inset),
+        ).destination.toRect()
     }
 }

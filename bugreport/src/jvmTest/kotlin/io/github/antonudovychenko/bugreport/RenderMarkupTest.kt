@@ -1,13 +1,15 @@
 package io.github.antonudovychenko.bugreport
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toPixelMap
-import io.github.antonudovychenko.bugreport.editor.MarkupOp
+import io.github.antonudovychenko.bugreport.core.MarkupOp
+import io.github.antonudovychenko.bugreport.core.MarkupPoint
+import io.github.antonudovychenko.bugreport.core.MarkupRect
+import androidx.compose.ui.graphics.toArgb
 import io.github.antonudovychenko.bugreport.editor.renderMarkup
 import io.github.antonudovychenko.bugreport.internal.decodeImage
 import io.github.antonudovychenko.bugreport.internal.encodeJpeg
@@ -31,8 +33,8 @@ class RenderMarkupTest {
             Canvas(bitmap).drawRect(Rect(0f, 0f, 100f, 100f), Paint().apply { color = Color.Blue })
         }
         val ops = listOf(
-            MarkupOp.Stroke(listOf(Offset(150f, 10f), Offset(150f, 90f)), width = 6f, color = Color.Red),
-            MarkupOp.Crop(Rect(50f, 0f, 200f, 100f)),
+            MarkupOp.Stroke(listOf(MarkupPoint(150f, 10f), MarkupPoint(150f, 90f)), width = 6f, colorArgb = Color.Red.toArgb()),
+            MarkupOp.Crop(MarkupRect(50f, 0f, 200f, 100f)),
         )
 
         val pixels = renderMarkup(original, ops).toPixelMap()
@@ -47,8 +49,8 @@ class RenderMarkupTest {
     @Test
     fun undoingACropBringsBackTheStrokesOutsideIt() {
         val original = solid(200, 100, Color.White)
-        val stroke = MarkupOp.Stroke(listOf(Offset(20f, 20f), Offset(20f, 80f)), width = 6f, color = Color.Red)
-        val withCrop = listOf(stroke, MarkupOp.Crop(Rect(100f, 0f, 200f, 100f)))
+        val stroke = MarkupOp.Stroke(listOf(MarkupPoint(20f, 20f), MarkupPoint(20f, 80f)), width = 6f, colorArgb = Color.Red.toArgb())
+        val withCrop = listOf(stroke, MarkupOp.Crop(MarkupRect(100f, 0f, 200f, 100f)))
 
         assertEquals(100, renderMarkup(original, withCrop).width)
         val undone = renderMarkup(original, withCrop.dropLast(1)).toPixelMap()

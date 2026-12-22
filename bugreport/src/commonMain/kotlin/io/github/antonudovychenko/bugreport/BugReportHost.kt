@@ -105,12 +105,12 @@ public fun BugReportHost(
     // form. The form is its own window, so it is not in the capture, and opening it first means
     // the user sees it immediately instead of after the encode.
     LaunchedEffect(controller.openGeneration) {
-        if (!controller.isOpen) return@LaunchedEffect
-        controller.includeLogs = config.attachLogsByDefault
-        controller.logsSnapshot = runCatching { latestLogs?.invoke() }.getOrNull()?.takeIf(String::isNotBlank)
-        if (!config.captureScreenshotOnOpen || config.maxImages == 0) return@LaunchedEffect
+        val draft = controller.draft
+        if (!draft.isOpen) return@LaunchedEffect
+        draft.snapshotLogs(runCatching { latestLogs?.invoke() }.getOrNull(), config.attachLogsByDefault)
+        if (!draft.shouldCapture(config.captureScreenshotOnOpen, config.maxImages)) return@LaunchedEffect
 
-        controller.capturing = true
+        draft.captureStarted()
         val screenshot = try {
             recording = true
             withFrameNanos { }
@@ -124,14 +124,8 @@ public fun BugReportHost(
             null
         } finally {
             recording = false
-            controller.capturing = false
         }
-        if (!controller.isOpen) return@LaunchedEffect
-        if (screenshot != null) {
-            controller.addImages(listOf(screenshot), config.maxImages, atStart = true)
-        } else {
-            controller.error = BugReportError.CaptureFailed
-        }
+        draft.captureFinished(screenshot, config.maxImages)
     }
 
     var editingIndex by remember { mutableStateOf<Int?>(null) }
@@ -161,12 +155,12 @@ public fun BugReportHost(
     fun submit() {
         if (!controller.canSend) return
         scope.launch {
-            val sent = controller.submit(
+            controller.draft.submit(
                 sender = latestSender,
                 metadata = latestMetadata,
                 encodeImage = { bitmap -> withContext(Dispatchers.Default) { bitmap.encodeJpeg(config.jpegQuality) } },
+                showSuccessDialog = config.showSuccessDialog,
             )
-            if (sent && config.showSuccessDialog) controller.showSuccess = true
         }
     }
 
@@ -200,7 +194,7 @@ public fun BugReportHost(
                 ImageMarkupEditor(
                     image = image,
                     onDone = { edited ->
-                        controller.replaceImage(index, edited)
+                        controller.draft.replaceImage(index, edited)
                         editingIndex = null
                     },
                     onCancel = { editingIndex = null },
@@ -212,15 +206,14 @@ public fun BugReportHost(
 
         if (showPicker) {
             PlatformImagePicker(
-                maxItems = (config.maxImages - controller.images.size).coerceAtLeast(1),
+                maxItems = controller.draft.pickerLimit(config.maxImages),
                 onPicked = { encoded ->
                     showPicker = false
                     scope.launch {
                         val decoded = withContext(Dispatchers.Default) {
                             encoded.map { bytes -> runCatching { decodeImage(bytes, config.maxImageDimension) }.getOrNull() }
                         }
-                        controller.addImages(decoded.filterNotNull(), config.maxImages)
-                        if (decoded.any { it == null }) controller.error = BugReportError.ImageUnreadable
+                        controller.draft.addPickedImages(decoded, config.maxImages)
                     }
                 },
                 onDismiss = { showPicker = false },
@@ -229,11 +222,11 @@ public fun BugReportHost(
 
         if (controller.showSuccess) {
             AlertDialog(
-                onDismissRequest = { controller.showSuccess = false },
+                onDismissRequest = controller.draft::dismissSuccess,
                 title = { Text(strings.sentTitle) },
                 text = { Text(strings.sentMessage) },
                 confirmButton = {
-                    TextButton(onClick = { controller.showSuccess = false }) {
+                    TextButton(onClick = controller.draft::dismissSuccess) {
                         Text(strings.ok)
                     }
                 },

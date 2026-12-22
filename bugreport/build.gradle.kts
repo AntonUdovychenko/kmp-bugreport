@@ -55,8 +55,13 @@ kotlin {
         }
     }
 
+    compilerOptions {
+        optIn.add("io.github.antonudovychenko.bugreport.core.InternalBugReportApi")
+    }
+
     sourceSets {
         commonMain.dependencies {
+            api(project(":bugreport-core"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)

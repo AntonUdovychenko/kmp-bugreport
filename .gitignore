@@ -1,6 +1,8 @@
 .gradle/
 .kotlin/
 build/
+.build/
+.swiftpm/
 local.properties
 .idea/
 *.iml
